@@ -26,6 +26,8 @@ from dateutil.parser import parse
 from openpyxl import Workbook
 from openpyxl.styles import Font
 
+MONEY_MARKETS = ['FZDXX']
+
 
 def percOfTotal(value, total):
     return value / total
@@ -115,7 +117,8 @@ def main(fName, oDir):
     df.loc[len(df.index)] = ['Pending**', 'Pending cash', 1.0, pending, pending]
 
     for index in df.index:
-        if '**' in df.loc[index]['Symbol']:
+        symbol = df.loc[index]['Symbol']
+        if '**' in symbol or symbol in MONEY_MARKETS:
             df.at[index, 'Symbol'] = '*CASH*'
             df.at[index, 'Description'] = 'Fixed Income'
 
