@@ -94,10 +94,10 @@ def main(fName, oDir):
             amt = 0.0
         amt = float(amt)
         if amt == 0.0:
-            if type(iRow['Current value']) is str:
-                amt = currencyToFloat(iRow, iRow['Current value'])
-            elif type(iRow['Current value']) is float:
-                amt = iRow['Current value']
+            if type(iRow['Total gain/loss $']) is str:
+                amt = currencyToFloat(iRow, iRow['Total gain/loss $'])
+            elif type(iRow['Total gain/loss $']) is float:
+                amt = iRow['Total gain/loss $']
         pending += float(amt)
 
     df = df[df['Description'] != 'BROKERAGELINK']
