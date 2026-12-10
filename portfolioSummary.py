@@ -17,13 +17,14 @@ IN THE SOFTWARE.
 
 import math
 import sys
+import os
 
 import numpy
 import pandas as pd
 from matplotlib import pyplot as plt
 from dateutil.parser import parse
 from openpyxl import Workbook
-from openpyxl.styles import Font, NamedStyle
+from openpyxl.styles import Font
 
 
 def percOfTotal(value, total):
@@ -41,7 +42,7 @@ def currencyToFloat(row, currency, default=None):
     else:
         if '--' in currency:
             print(f'{row["Symbol"]} - This equity has not yet been settled and the \n'
-                  '"Total Gain/Loss Dollar" and/or "Cost Basis Total" is not yet available.\n'
+                  '"Total Gain/Loss Dollar" and/or "Cost basis total" is not yet available.\n'
                   'When this information becomes available the result will be more accurate.\n')
             return default
         return float(currency.replace('$', '').replace(',', ''))
@@ -83,7 +84,7 @@ def main(fName, oDir):
     pDF.set_index('Symbol', inplace=True)
 
     for iX, iRow in pDF.iterrows():
-        i = iRow['Last Price Change']
+        i = iRow['Change $']
         amt = 0.0
         if type(i) is str:
             amt = currencyToFloat(iRow, i)
@@ -93,22 +94,22 @@ def main(fName, oDir):
             amt = 0.0
         amt = float(amt)
         if amt == 0.0:
-            if type(iRow['Current Value']) is str:
-                amt = currencyToFloat(iRow, iRow['Current Value'])
-            elif type(iRow['Current Value']) is float:
-                amt = iRow['Current Value']
+            if type(iRow['Current value']) is str:
+                amt = currencyToFloat(iRow, iRow['Current value'])
+            elif type(iRow['Current value']) is float:
+                amt = iRow['Current value']
         pending += float(amt)
 
     df = df[df['Description'] != 'BROKERAGELINK']
-    df = df.filter(['Symbol', 'Description', 'Quantity', 'Current Value', 'Cost Basis Total'])
+    df = df.filter(['Symbol', 'Description', 'Quantity', 'Current value', 'Cost basis total'])
     df = df[df['Symbol'] != 'Pending activity']
-    df = df[df['Current Value'].notnull()]
+    df = df[df['Current value'].notnull()]
     df['Symbol'] = df['Symbol'].fillna('*CASH**')
     df['Quantity'] = df['Quantity'].fillna(1.0)
-    df['Cost Basis Total'] = df['Cost Basis Total'].fillna(df['Current Value'])
+    df['Cost basis total'] = df['Cost basis total'].fillna(df['Current value'])
 
-    df['Current Value'] = df.apply(lambda rw: currencyToFloat(rw, rw['Current Value']), axis=1)
-    df['Cost Basis Total'] = df.apply(lambda rw: currencyToFloat(rw, rw['Cost Basis Total'], rw['Current Value']), axis=1)
+    df['Current value'] = df.apply(lambda rw: currencyToFloat(rw, rw['Current value']), axis=1)
+    df['Cost basis total'] = df.apply(lambda rw: currencyToFloat(rw, rw['Cost basis total'], rw['Current value']), axis=1)
 
     df = df.reset_index(drop=True)
     df.loc[len(df.index)] = ['Pending**', 'Pending cash', 1.0, pending, pending]
@@ -128,16 +129,16 @@ def main(fName, oDir):
 
     df = df.groupby(['Symbol', 'Description']).sum().reset_index()
 
-    total = float(df.sum().loc['Current Value'])
+    total = float(df.sum().loc['Current value'])
 
     df.loc[df['Description'] == 'Fixed Income', 'Quantity'] = 1.0
 
     # Compute values in Python for pie chart, JSON, and sorting
-    df.insert(3, 'Last Price', df['Current Value'] / df['Quantity'])
-    df.insert(5, 'Average Cost Basis', df['Cost Basis Total'] / df['Quantity'])
-    df['Gain-Loss'] = df['Current Value'] - df['Cost Basis Total']
-    df['Gain-Loss %'] = df['Gain-Loss'] / df['Cost Basis Total']
-    df['Perc of total'] = df.apply(lambda rw: percOfTotal(rw['Current Value'], total), axis=1)
+    df.insert(3, 'Last Price', df['Current value'] / df['Quantity'])
+    df.insert(5, 'Average Cost Basis', df['Cost basis total'] / df['Quantity'])
+    df['Gain-Loss'] = df['Current value'] - df['Cost basis total']
+    df['Gain-Loss %'] = df['Gain-Loss'] / df['Cost basis total']
+    df['Perc of total'] = df.apply(lambda rw: percOfTotal(rw['Current value'], total), axis=1)
 
     df = df.round(4)
     df = df.sort_values(by='Perc of total', ascending=False)
@@ -156,6 +157,7 @@ def main(fName, oDir):
     plt.figure(figsize=(15, 15))
     plt.rcParams.update({'font.size': 18})
     plt.pie(perc, labels=labels, autopct='{:.2f}%'.format)
+    oName = os.path.expanduser(oName)
     plt.savefig('{}.{}'.format(oName, 'png'), dpi='figure')
 
     # --- JSON (unchanged) ---
@@ -172,13 +174,13 @@ def main(fName, oDir):
     #   D=4: Last Price           = E / C
     #   E=5: Current Value
     #   F=6: Average Cost Basis   = G / C
-    #   G=7: Cost Basis Total
+    #   G=7: Cost basis total
     #   H=8: Gain-Loss            = E - G
     #   I=9: Gain-Loss %          = H / G
     #   J=10: Perc of total       = E / total_cell
 
-    headers = ['Symbol', 'Description', 'Quantity', 'Last Price', 'Current Value',
-               'Average Cost Basis', 'Cost Basis Total', 'Gain-Loss', 'Gain-Loss %', 'Perc of total']
+    headers = ['Symbol', 'Description', 'Quantity', 'Last Price', 'Current value',
+               'Average Cost Basis', 'Cost basis total', 'Gain-Loss', 'Gain-Loss %', 'Perc of total']
 
     num_data_rows = len(df)
     # Summary rows start after data
@@ -210,11 +212,11 @@ def main(fName, oDir):
         ws.cell(row=xr, column=5).value = f'=D{xr}*C{xr}'
         # F: Average Cost Basis (input)
         ws.cell(row=xr, column=6, value=df_row['Average Cost Basis'])
-        # G: Cost Basis Total = Average Cost Basis * Quantity
+        # G: Cost basis total = Average Cost Basis * Quantity
         ws.cell(row=xr, column=7).value = f'=F{xr}*C{xr}'
-        # H: Gain-Loss = Current Value - Cost Basis Total
+        # H: Gain-Loss = Current Value - Cost basis total
         ws.cell(row=xr, column=8).value = f'=E{xr}-G{xr}'
-        # I: Gain-Loss % = Gain-Loss / Cost Basis Total
+        # I: Gain-Loss % = Gain-Loss / Cost basis total
         ws.cell(row=xr, column=9).value = f'=IF(G{xr}=0,"",H{xr}/G{xr})'
         # J: Perc of total = Current Value / grand total of Current Value
         # Reference the total row's Current Value cell
